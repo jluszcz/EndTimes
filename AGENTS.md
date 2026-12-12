@@ -32,9 +32,11 @@ starts the app.
 
 ## Gotchas
 
-- **Light/dark theme lives in three places that must stay in step**: the anti-FOUC inline script in
-  `public/index.html`, `initTheme()` in `public/script.js`, and the `html[data-theme=...]` blocks in
-  `public/styles.css`.
+- **Theme state is the `data-theme` attribute, and unset means "follow the system"**: the palette is
+  `light-dark()` in CSS, so it tracks the OS with no JS. There is deliberately no fallback for browsers without
+  `light-dark()` (pre-2024): they get no theme colors, and a fallback would mean a second copy of the palette. Only the inline script in `public/index.html` reads the
+  stored choice (it must run before first paint); `initTheme()` reads `data-theme`, never storage.
+  `test/frontend/theme.test.js` runs that inline script, so the two can't silently drift.
 - **Storage access is always guarded.** `localStorage` throws `SecurityError` outright in Safari private mode and
   wherever site data is blocked — read _and_ write. The bootstrap constructs the calculator _before_ `initTheme()`,
   so a theme failure can never leave the page inert. Don't reorder those two.

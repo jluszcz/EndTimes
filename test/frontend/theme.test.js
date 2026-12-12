@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { initTheme, MovieEndTimeCalculator } from '../../public/script.js';
+import indexHtml from '../../public/index.html?raw';
 
 function renderShell() {
   document.documentElement.removeAttribute('data-theme');
@@ -25,13 +26,28 @@ function stubStorage(impl) {
   vi.stubGlobal('localStorage', impl);
 }
 
-beforeEach(() => {
-  renderShell();
+function stubSystemDark(matches) {
   vi.stubGlobal('matchMedia', () => ({
-    matches: false,
+    matches,
     addEventListener: () => {},
     removeEventListener: () => {},
   }));
+}
+
+// Runs the real anti-FOUC script from index.html, so these tests break if it
+// and initTheme() stop agreeing on how the choice is stored.
+const headScript = indexHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
+
+function loadPage() {
+  new Function(headScript)();
+  initTheme();
+}
+
+const button = () => document.getElementById('theme-btn');
+
+beforeEach(() => {
+  renderShell();
+  stubSystemDark(false);
 });
 
 afterEach(() => {
@@ -39,29 +55,35 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('initTheme', () => {
+describe('theme', () => {
   it('applies the stored theme', () => {
     stubStorage({ getItem: () => 'dark', setItem: () => {} });
 
-    initTheme();
+    loadPage();
 
     expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(button().getAttribute('aria-label')).toBe('Switch to light mode');
   });
 
-  it('falls back to the system preference when nothing is stored', () => {
+  it('ignores an unrecognised stored value', () => {
+    stubStorage({ getItem: () => 'purple', setItem: () => {} });
+
+    loadPage();
+
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
+
+  it('leaves the system preference in charge when nothing is stored', () => {
     stubStorage({ getItem: () => null, setItem: () => {} });
-    vi.stubGlobal('matchMedia', () => ({
-      matches: true,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
+    stubSystemDark(true);
 
-    initTheme();
+    loadPage();
 
-    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(button().getAttribute('aria-label')).toBe('Switch to light mode');
   });
 
-  it('toggles and persists on click', () => {
+  it('toggles, persists, and restores the choice on reload', () => {
     const written = {};
     stubStorage({
       getItem: (key) => written[key] ?? null,
@@ -70,11 +92,16 @@ describe('initTheme', () => {
       },
     });
 
-    initTheme();
-    document.getElementById('theme-btn').click();
+    loadPage();
+    button().click();
 
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(written.theme).toBe('dark');
+
+    renderShell();
+    loadPage();
+
+    expect(document.documentElement.dataset.theme).toBe('dark');
   });
 
   it('survives storage that throws on read', () => {
@@ -86,8 +113,8 @@ describe('initTheme', () => {
       setItem: () => {},
     });
 
-    expect(() => initTheme()).not.toThrow();
-    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(() => loadPage()).not.toThrow();
+    expect(document.documentElement.dataset.theme).toBeUndefined();
   });
 
   it('survives storage that throws on write', () => {
@@ -98,20 +125,20 @@ describe('initTheme', () => {
       },
     });
 
-    initTheme();
+    loadPage();
 
-    expect(() => document.getElementById('theme-btn').click()).not.toThrow();
+    expect(() => button().click()).not.toThrow();
     expect(document.documentElement.dataset.theme).toBe('dark');
   });
 
   it('gives the toggle an accessible name', () => {
     stubStorage({ getItem: () => null, setItem: () => {} });
 
-    initTheme();
+    loadPage();
 
     // The button's only content is an aria-hidden SVG, so without a label a
     // screen reader announces nothing.
-    expect(document.getElementById('theme-btn').getAttribute('aria-label')).toBeTruthy();
+    expect(button().getAttribute('aria-label')).toBeTruthy();
   });
 });
 
