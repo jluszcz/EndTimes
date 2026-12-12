@@ -273,19 +273,12 @@ export class MovieEndTimeCalculator {
 const SUN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`;
 const MOON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`;
 
-// Storage access throws outright in some contexts — Safari private browsing
-// and any setup with site data blocked raise SecurityError on read as well as
-// write. A theme preference is not worth taking the page down for.
-function readStoredTheme() {
-  try {
-    const stored = localStorage.getItem('theme');
-    return stored === 'light' || stored === 'dark' ? stored : null;
-  } catch {
-    return null;
-  }
-}
-
+// The stored choice is read once, by the inline script in index.html, which
+// sets data-theme before first paint; from then on data-theme is the state.
+// Unset means "follow the system", which the CSS handles on its own.
 function writeStoredTheme(theme) {
+  // Storage throws outright in Safari private browsing and wherever site data
+  // is blocked. A theme preference is not worth taking the page down for.
   try {
     localStorage.setItem('theme', theme);
   } catch {
@@ -297,27 +290,31 @@ export function initTheme() {
   const btn = document.getElementById('theme-btn');
   if (!btn) return;
 
-  const systemDark = () => window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const getTheme = () => readStoredTheme() ?? (systemDark() ? 'dark' : 'light');
+  const root = document.documentElement;
+  const systemScheme = window.matchMedia('(prefers-color-scheme: dark)');
+  const currentTheme = () => root.dataset.theme ?? (systemScheme.matches ? 'dark' : 'light');
 
-  const applyTheme = (theme, persist = false) => {
-    document.documentElement.dataset.theme = theme;
-    if (persist) writeStoredTheme(theme);
-    const label = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+  const renderButton = () => {
+    const dark = currentTheme() === 'dark';
+    const label = dark ? 'Switch to light mode' : 'Switch to dark mode';
     btn.title = label;
     // The button's only content is an aria-hidden SVG, so without this a
     // screen reader announces nothing.
     btn.setAttribute('aria-label', label);
-    btn.innerHTML = theme === 'dark' ? SUN_SVG : MOON_SVG;
+    btn.innerHTML = dark ? SUN_SVG : MOON_SVG;
   };
 
-  btn.addEventListener('click', () => applyTheme(getTheme() === 'dark' ? 'light' : 'dark', true));
-
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-    if (!readStoredTheme()) applyTheme(e.matches ? 'dark' : 'light');
+  btn.addEventListener('click', () => {
+    const theme = currentTheme() === 'dark' ? 'light' : 'dark';
+    root.dataset.theme = theme;
+    writeStoredTheme(theme);
+    renderButton();
   });
 
-  applyTheme(getTheme());
+  // The page already follows the system via CSS; only the icon needs updating.
+  systemScheme.addEventListener('change', renderButton);
+
+  renderButton();
 }
 
 // Only initialize if running in browser environment

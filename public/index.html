@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>End Times</title>
     <script>
+      // The only place a stored theme is read: it must run before first paint.
+      // With nothing stored, data-theme stays unset and the CSS follows the system.
       // try/catch: storage access throws in Safari private mode, and an
       // uncaught error here stops the rest of the page parsing.
       try {
