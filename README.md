@@ -18,7 +18,7 @@ A web application that calculates when your movie will end, including buffer tim
 
 - **Frontend**: Vanilla HTML5, CSS3, JavaScript (ES6+)
 - **Backend**: Cloudflare Workers (serverless JavaScript runtime)
-- **Authentication**: Cloudflare Access (zero-code authentication)
+- **Authentication**: Cloudflare Access, with the token verified by the Worker
 - **API**: The Movie Database (TMDB) integration via protected endpoints
 
 ## Setup
@@ -59,7 +59,7 @@ TMDB_READ_ACCESS_TOKEN="your_tmdb_api_read_access_token"
 
 ### 4. Configure Cloudflare Access
 
-Cloudflare Access handles all authentication - no code required!
+Cloudflare Access handles sign-in at the edge.
 
 1. **Navigate to Zero Trust** in your Cloudflare Dashboard
 2. **Go to Access → Applications → Add an application**
@@ -79,7 +79,15 @@ Cloudflare Access handles all authentication - no code required!
 
 6. **Save**
 
-That's it! Access will now require login before anyone can reach your application.
+Access now requires login before anyone can reach your application.
+
+The Worker verifies the signed token Access adds to each request, so the API refuses anyone who reaches it on a
+hostname Access doesn't cover. It needs two secrets, and every API request fails until both are set:
+
+```bash
+npx wrangler secret put ACCESS_TEAM_DOMAIN   # https://<team>.cloudflareaccess.com
+npx wrangler secret put ACCESS_AUD           # the application's AUD tag, under Additional settings
+```
 
 ### 5. Development
 
@@ -88,7 +96,7 @@ npm run dev
 # Server runs on http://localhost:8787
 ```
 
-**Note**: Cloudflare Access doesn't run in local development. To test locally without auth, temporarily comment out the Access application in your dashboard or test authentication features only in production.
+**Note**: Cloudflare Access doesn't run in local development. Set `DEV_USER_EMAIL` to any address in `.dev.vars` to use the API locally.
 
 ### 6. Deployment
 
@@ -131,7 +139,7 @@ After searching, the URL automatically updates so you can bookmark or share your
 
 ## How It Works
 
-1. **Authentication**: Cloudflare Access sits in front of your Worker and handles all authentication
+1. **Authentication**: Cloudflare Access sits in front of your Worker and handles sign-in; the Worker verifies the token it issues
 2. **Protected Access**: Only authenticated users can reach your application
 3. **Movie Search**: API calls to TMDB via your Worker's API proxy
 4. **Data Processing**: Calculate start/end times with trailer duration buffering
@@ -139,7 +147,7 @@ After searching, the URL automatically updates so you can bookmark or share your
 
 ## API Endpoints
 
-All API endpoints are automatically protected by Cloudflare Access.
+All API endpoints require a valid Cloudflare Access token.
 
 - `GET /api/search?query={title}` - Search movies by title
 - `GET /api/movie/{id}` - Get movie details by ID
