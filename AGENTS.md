@@ -5,8 +5,9 @@ This file provides guidance to AI coding agents when working with code in this r
 ## Project Overview
 
 **EndTimes** calculates movie end times including trailers, as a Cloudflare Worker that serves a static frontend
-and proxies TMDB. Authentication is Cloudflare Access, configured entirely in the dashboard: there is no auth code,
-adding a user is a dashboard change, and local development (`npm run dev`) bypasses it — test auth in production.
+and proxies TMDB. Sign-in is Cloudflare Access, configured in the dashboard, where adding a user is also done;
+token verification in `src/access.js` is what protects the API on hostnames Access doesn't cover.
+Locally `DEV_USER_EMAIL` stands in for a token.
 
 ## Validation
 

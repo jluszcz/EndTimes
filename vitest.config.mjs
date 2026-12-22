@@ -18,6 +18,8 @@ export default defineConfig({
               bindings: {
                 // Static mock token - never used in real TMDB calls because fetch is mocked
                 TMDB_READ_ACCESS_TOKEN: 'test-mock-token',
+                // Stands in for Access, so only access.test.js deals in tokens.
+                DEV_USER_EMAIL: 'dev@example.com',
               },
             },
           }),

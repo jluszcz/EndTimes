@@ -369,6 +369,7 @@ describe('Worker Tests', () => {
       const request = new Request('https://example.com/api/search?query=Test');
 
       const testEnv = {
+        DEV_USER_EMAIL: 'dev@example.com',
         ASSETS: { fetch: mockAssetsFetch },
         // No TMDB_READ_ACCESS_TOKEN
       };
@@ -389,6 +390,7 @@ describe('Worker Tests', () => {
       );
 
       const testEnv = {
+        DEV_USER_EMAIL: 'dev@example.com',
         TMDB_READ_ACCESS_TOKEN: 'test-key',
         ASSETS: { fetch: mockAssetsFetch },
       };

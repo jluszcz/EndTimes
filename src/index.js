@@ -1,3 +1,5 @@
+import { accessDenial } from './access.js';
+
 const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
 
 function jsonResponse(body, status = 200) {
@@ -44,8 +46,11 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // Cloudflare Access handles authentication - if request reaches here, user is authenticated
     if (url.pathname.startsWith('/api/')) {
+      const denial = await accessDenial(request, env);
+      if (denial) {
+        return jsonResponse({ error: denial.error }, denial.status);
+      }
       // Called directly rather than through `this`: workerd invokes the default
       // export as a method today, but any destructuring or wrapper breaks that.
       return handleApiRequest(request, env, url);
