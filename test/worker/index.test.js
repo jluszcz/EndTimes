@@ -178,6 +178,37 @@ describe('Worker Tests', () => {
       expect(response.status).toBe(400);
     });
 
+    it.each([401, 403])('should report a TMDB %i as a bad gateway', async (status) => {
+      const request = new Request('https://example.com/api/search?query=Test');
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('Denied', { status })));
+
+      const response = await worker.fetch(request, { ...env, ASSETS: { fetch: mockAssetsFetch } });
+
+      expect(response.status).toBe(502);
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining(`"status":${status}`));
+      logged.mockRestore();
+    });
+
+    it('should report TMDB rate limiting as unavailable and pass on Retry-After', async () => {
+      const request = new Request('https://example.com/api/search?query=Test');
+
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValue(
+            new Response('Slow down', { status: 429, headers: { 'Retry-After': '7' } }),
+          ),
+      );
+
+      const response = await worker.fetch(request, { ...env, ASSETS: { fetch: mockAssetsFetch } });
+
+      expect(response.status).toBe(503);
+      expect(response.headers.get('Retry-After')).toBe('7');
+    });
+
     it('should proxy successful TMDB search response', async () => {
       const request = new Request('https://example.com/api/search?query=Inception');
       const mockTMDBResponse = {
