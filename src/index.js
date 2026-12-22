@@ -2,11 +2,20 @@ import { accessDenial } from './access.js';
 
 const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
 
-function jsonResponse(body, status = 200) {
+function jsonResponse(body, status = 200, headers = {}) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...headers },
   });
+}
+
+// The status to answer with when TMDB refuses a request. Only a refusal of the
+// caller's own input is the caller's error: a rejected token is this Worker's
+// misconfiguration, and rate limiting passes on its own.
+function statusForTmdbError(status) {
+  if (status === 401 || status === 403) return 502;
+  if (status === 429 || status >= 500) return 503;
+  return 400;
 }
 
 // Proxies a TMDB request, streaming the response body through on success.
@@ -27,9 +36,12 @@ async function proxyTmdb(env, pathWithQuery, errorLabel, cacheSeconds) {
   if (!response.ok) {
     // Discard the unread upstream body so workerd doesn't hold the connection open
     await response.body?.cancel();
+    console.error(JSON.stringify({ message: 'TMDB returned an error', status: response.status }));
+    const retryAfter = response.headers.get('Retry-After');
     return jsonResponse(
       { error: errorLabel, message: 'TMDB API temporarily unavailable' },
-      response.status >= 500 ? 503 : 400,
+      statusForTmdbError(response.status),
+      retryAfter ? { 'Retry-After': retryAfter } : {},
     );
   }
 
