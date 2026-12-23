@@ -1,7 +1,13 @@
 // Validation constants
 export const VALID_BUFFER_VALUES = ['0', '5', '10', '15', '20', '25', '30'];
-export const DEFAULT_START_TIME = '12:00';
 export const TIME_REGEX = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
+
+// Showings start on the quarter hour, so the next one is the likeliest start time.
+export function nextQuarterHour(now = new Date()) {
+  const minutes = Math.ceil((now.getHours() * 60 + now.getMinutes()) / 15) * 15;
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(Math.floor(minutes / 60) % 24)}:${pad(minutes % 60)}`;
+}
 
 // A film this close to release counts as out: previews run ahead of the date,
 // and TMDB's date is not necessarily the local one.
@@ -80,7 +86,7 @@ export class MovieEndTimeCalculator {
     VALID_BUFFER_VALUES.forEach((value) => {
       const option = document.createElement('option');
       option.value = value;
-      option.textContent = value;
+      option.textContent = `${value} min`;
       if (value === '20') {
         option.selected = true;
       }
@@ -109,7 +115,7 @@ export class MovieEndTimeCalculator {
   }
 
   setDefaultTime() {
-    this.startTimeInput.value = DEFAULT_START_TIME;
+    this.startTimeInput.value = nextQuarterHour();
   }
 
   loadFromUrlParams() {
@@ -184,6 +190,11 @@ export class MovieEndTimeCalculator {
     if (!this.startTimeInput.value) {
       this.showError('Please select a start time');
       return;
+    }
+
+    // On a touch screen the open keyboard would cover the result
+    if (window.matchMedia('(pointer: coarse)').matches) {
+      this.movieTitleInput.blur();
     }
 
     this.showLoading();
@@ -302,6 +313,8 @@ export class MovieEndTimeCalculator {
     this.hideLoading();
     this.hideError();
     this.resultsDiv.style.display = 'block';
+    // Scrolls only when the card isn't already fully visible
+    this.resultsDiv.scrollIntoView({ block: 'nearest' });
   }
 
   showLoading() {
