@@ -259,3 +259,52 @@ describe('telling apart matches with the same title and year', () => {
     expect(el('match-select').querySelector('img')).toBeNull();
   });
 });
+
+describe('bringing errors into view', () => {
+  let scrolledTo;
+
+  beforeEach(() => {
+    scrolledTo = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (options) {
+      expect(options).toEqual({ block: 'nearest' });
+      expect(this.checkVisibility?.() ?? true).toBe(true);
+      scrolledTo.push(this.id);
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['', '12:00', 'Please enter a movie title'],
+    ['avatar', '', 'Please select a start time'],
+  ])('scrolls to a validation error and leaves focus alone', (title, time, message) => {
+    open();
+    el('movie-title').value = title;
+    el('start-time').value = time;
+    el('start-time').focus();
+    el('calculate-btn').click();
+
+    expect(el('error-message').textContent).toBe(message);
+    expect(scrolledTo).toEqual(['error']);
+    expect(document.activeElement).toBe(el('start-time'));
+  });
+
+  it('scrolls to the error when a search finds nothing', async () => {
+    results = [];
+    open();
+    await search('nonsense');
+
+    expect(isShown('error')).toBe(true);
+    expect(scrolledTo).toEqual(['error']);
+  });
+
+  it('scrolls to the other matches too, with the error last so that it wins', async () => {
+    open();
+    await search('avatar 4');
+
+    expect(isShown('error')).toBe(true);
+    expect(scrolledTo).toEqual(['match-picker', 'error']);
+  });
+});
