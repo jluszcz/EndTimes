@@ -179,7 +179,7 @@ header h1 a {
   margin: 20px 0 0;
 }
 
-.movie-info h3 {
+.movie-info h2 {
   color: var(--text);
   margin-bottom: 10px;
   font-size: 1.4rem;
