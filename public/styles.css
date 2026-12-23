@@ -14,7 +14,7 @@
   --header-text: light-dark(#f0f0f0, #e8e8e8);
   --text: light-dark(#1a1a1a, #e8e8e8);
   --text-subtle: light-dark(#555, #999);
-  --text-muted: light-dark(#888, #7a7a7a);
+  --text-muted: light-dark(#666, #909090);
   --border: light-dark(#e0e0e0, #333);
   --focus: light-dark(#555, #aaa);
   --focus-glow: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.1));
@@ -74,25 +74,20 @@ header {
   border: 0;
   background: none;
   cursor: pointer;
-  padding: 6px 8px;
+  min-width: 44px;
+  min-height: 44px;
   color: var(--header-text);
   border-radius: 4px;
   opacity: 0.7;
   transition: opacity 0.15s;
   display: flex;
   align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 
 .theme-btn:hover {
   opacity: 1;
-}
-
-@media (max-width: 600px) {
-  .header-content {
-    flex-direction: column;
-    text-align: center;
-  }
 }
 
 header h1 {
@@ -125,16 +120,6 @@ header h1 a {
   margin-bottom: 8px;
   font-weight: 600;
   color: var(--text-subtle);
-}
-
-.unit-label {
-  font-style: italic;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-
-.input-group label:hover .unit-label {
-  opacity: 1;
 }
 
 .input-group input,
@@ -184,6 +169,14 @@ header h1 a {
   background: var(--results-bg);
   border-radius: 8px;
   border-left: 4px solid var(--results-accent);
+}
+
+.results[aria-busy='true'] {
+  opacity: 0.5;
+}
+
+.match-picker {
+  margin: 20px 0 0;
 }
 
 .movie-info h3 {

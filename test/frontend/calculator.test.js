@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   VALID_BUFFER_VALUES,
-  DEFAULT_START_TIME,
   TIME_REGEX,
-  pickBestMatch,
+  nextQuarterHour,
+  rankMatches,
   calculateTimes,
   formatTime,
   formatMovieMeta,
@@ -81,10 +81,21 @@ describe('Frontend Logic Tests', () => {
       expect(TIME_REGEX.test('abc')).toBe(false);
       expect(TIME_REGEX.test('')).toBe(false);
     });
+  });
 
-    it('should have a valid default start time', () => {
-      expect(DEFAULT_START_TIME).toBe('12:00');
-      expect(TIME_REGEX.test(DEFAULT_START_TIME)).toBe(true);
+  describe('nextQuarterHour', () => {
+    it.each([
+      ['19:01', '19:15'],
+      ['19:15', '19:15'],
+      ['19:46', '20:00'],
+      ['08:50', '09:00'],
+      ['23:46', '00:00'],
+      ['00:00', '00:00'],
+    ])('should turn %s into %s', (now, expected) => {
+      const time = nextQuarterHour(new Date(`2026-12-23T${now}:30`));
+
+      expect(time).toBe(expected);
+      expect(TIME_REGEX.test(time)).toBe(true);
     });
   });
 
@@ -99,52 +110,6 @@ describe('Frontend Logic Tests', () => {
       expect(VALID_BUFFER_VALUES.includes('35')).toBe(false);
       expect(VALID_BUFFER_VALUES.includes('-5')).toBe(false);
       expect(VALID_BUFFER_VALUES.includes('100')).toBe(false);
-    });
-  });
-
-  describe('pickBestMatch', () => {
-    it('should prioritize movies closest to the current year', () => {
-      const movies = [
-        { id: 1, title: 'Old Movie', release_date: '1990-01-01' },
-        { id: 2, title: 'Recent Movie', release_date: '2025-01-01' },
-        { id: 3, title: 'Mid Movie', release_date: '2010-01-01' },
-      ];
-
-      expect(pickBestMatch(movies, 2025).id).toBe(2);
-    });
-
-    it('should prefer newer movies when years are equidistant from current', () => {
-      const movies = [
-        { id: 1, title: 'Older', release_date: '2020-01-01' },
-        { id: 2, title: 'Newer', release_date: '2030-01-01' },
-      ];
-
-      // Both are 5 years away from 2025
-      expect(pickBestMatch(movies, 2025).id).toBe(2);
-    });
-
-    it('should ignore movies without a release date when dated ones exist', () => {
-      const movies = [
-        { id: 1, title: 'Undated' },
-        { id: 2, title: 'Dated', release_date: '2024-06-01' },
-      ];
-
-      expect(pickBestMatch(movies, 2025).id).toBe(2);
-    });
-
-    it('should fall back to the first result when no movie has a release date', () => {
-      const movies = [
-        { id: 1, title: 'Undated One', release_date: '' },
-        { id: 2, title: 'Undated Two' },
-      ];
-
-      expect(pickBestMatch(movies, 2025).id).toBe(1);
-    });
-
-    it('should parse the release year from release_date', () => {
-      const movies = [{ id: 1, title: 'Test', release_date: '2010-07-16' }];
-
-      expect(pickBestMatch(movies, 2025).releaseYear).toBe(2010);
     });
   });
 
@@ -163,35 +128,70 @@ describe('Frontend Logic Tests', () => {
   });
 });
 
-describe('pickBestMatch title preference', () => {
-  const results = [
-    { id: 1, title: 'Superman', release_date: '1978-12-15' },
-    { id: 2, title: 'Superman: The Making Of', release_date: '2025-01-01' },
-  ];
+describe('rankMatches', () => {
+  const today = new Date('2026-12-23T12:00:00');
+  const ids = (results, query) => rankMatches(results, query, today).map(({ id }) => id);
 
-  it('prefers an exact title match over a closer release year', () => {
-    // TMDB orders by relevance; sorting purely by year distance threw that away
-    // and let a same-year documentary outrank the film the user typed.
-    expect(pickBestMatch(results, 2025, 'Superman').id).toBe(1);
-  });
-
-  it('is case- and whitespace-insensitive about the match', () => {
-    expect(pickBestMatch(results, 2025, '  superman  ').id).toBe(1);
-  });
-
-  it('falls back to the year heuristic when nothing matches exactly', () => {
-    expect(pickBestMatch(results, 2025, 'unrelated').id).toBe(2);
-  });
-
-  it('still works when no query is supplied', () => {
-    expect(pickBestMatch(results, 2025).id).toBe(2);
-  });
-
-  it('picks the closest year among several exact matches', () => {
-    const remakes = [
-      { id: 10, title: 'The Thing', release_date: '1982-06-25' },
-      { id: 11, title: 'The Thing', release_date: '2011-10-14' },
+  it('prefers an exact title match over a more popular film', () => {
+    const results = [
+      { id: 1, title: 'Superman: The Making Of', release_date: '2026-12-01', popularity: 90 },
+      { id: 2, title: 'Superman', release_date: '1978-12-15', popularity: 12 },
     ];
-    expect(pickBestMatch(remakes, 2012, 'The Thing').id).toBe(11);
+
+    expect(ids(results, 'Superman')).toEqual([2, 1]);
+    expect(ids(results, '  superman  ')).toEqual([2, 1]);
+  });
+
+  it('prefers the most popular among several exact matches, whatever their year', () => {
+    const results = [
+      { id: 282908, title: 'Avatar', release_date: '2011-04-30', popularity: 1.3 },
+      { id: 19995, title: 'Avatar', release_date: '2009-12-16', popularity: 27.7 },
+    ];
+
+    expect(ids(results, 'avatar')).toEqual([19995, 282908]);
+  });
+
+  it('lists a film in cinemas ahead of obscure namesakes of the default pick', () => {
+    const results = [
+      { id: 19995, title: 'Avatar', release_date: '2009-12-16', popularity: 27.7 },
+      { id: 282908, title: 'Avatar', release_date: '2011-04-30', popularity: 1.3 },
+      { id: 83533, title: 'Avatar: Fire and Ash', release_date: '2025-12-17', popularity: 30.1 },
+    ];
+
+    expect(ids(results, 'avatar')).toEqual([19995, 83533, 282908]);
+  });
+
+  it('puts upcoming and undated films after released ones', () => {
+    const results = [
+      { id: 1, title: 'The Hunt for Gollum', release_date: '2027-12-15', popularity: 90 },
+      { id: 2, title: 'Shadow of the Past', popularity: 80 },
+      { id: 3, title: 'Fellowship of the Ring', release_date: '2001-12-18', popularity: 49 },
+    ];
+
+    expect(ids(results, 'lord of the rings')).toEqual([3, 1, 2]);
+  });
+
+  it('counts films releasing today or this week as released', () => {
+    const results = [
+      { id: 1, title: 'Old', release_date: '2001-01-01', popularity: 1 },
+      { id: 2, title: 'Today', release_date: '2026-12-23', popularity: 2 },
+      { id: 3, title: 'This Week', release_date: '2026-12-29', popularity: 3 },
+      { id: 4, title: 'Next Month', release_date: '2027-01-29', popularity: 4 },
+    ];
+
+    expect(ids(results, 'x')).toEqual([3, 2, 1, 4]);
+  });
+
+  it('prefers an upcoming film typed exactly over released inexact ones', () => {
+    const results = [
+      { id: 1, title: 'Avatar', release_date: '2009-12-16', popularity: 27 },
+      { id: 2, title: 'Avatar 4', release_date: '2029-12-19', popularity: 3 },
+    ];
+
+    expect(ids(results, 'Avatar 4')).toEqual([2, 1]);
+  });
+
+  it("keeps TMDB's order when nothing else separates the results", () => {
+    expect(ids([{ id: 1 }, { id: 2 }], 'x')).toEqual([1, 2]);
   });
 });

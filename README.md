@@ -6,7 +6,7 @@ A web application that calculates when your movie will end, including buffer tim
 
 - **🔐 Secure Authentication**: Cloudflare Access with email or OAuth login
 - **🎬 Movie Search**: Searches The Movie Database (TMDB) for movies by title
-- **🎯 Smart Matching**: Prefers an exact title match, then the closest release year
+- **🎯 Smart Matching**: Prefers an exact title match, then released films, then the most popular, and lets you switch to another match
 - **🌗 Light/Dark Theme**: Follows your system preference until you pick one
 - **⏰ Time Calculation**: Calculates end time based on start time + trailer duration + runtime
 - **📱 Responsive Design**: Works on both mobile and desktop devices
@@ -112,10 +112,11 @@ After deployment, visit your Workers URL. Cloudflare Access will prompt you to l
 
 1. **Authentication**: Visit your app URL - Cloudflare Access will prompt for login
 2. **Movie Search**: Enter a movie title in the search field
-3. **Set Time**: Choose your desired start time using the time picker
+3. **Set Time**: Choose your desired start time using the time picker (defaults to the next quarter hour)
 4. **Configure Duration**: Select trailer duration from the dropdown (defaults to 20 minutes)
 5. **Calculate**: Click "Go" to search and calculate times
 6. **View Results**: See the estimated start time and end time for the movie
+7. **Switch Movies**: If it found the wrong movie, choose another match below the result
 
 ### URL Parameters
 
@@ -126,6 +127,7 @@ You can pre-fill the form and auto-search using URL parameters:
 - `movie` - Movie title to search for
 - `time` - Start time in HH:MM format (e.g., "19:30")
 - `buffer` - Trailer duration in minutes (0, 5, 10, 15, 20, 25, or 30)
+- `id` - TMDB ID of the match to use, added when you switch from the default one
 - `auto` - Set to "true" to automatically search on page load
 
 **Examples:**

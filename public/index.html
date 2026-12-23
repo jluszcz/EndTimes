@@ -37,9 +37,7 @@
         </div>
 
         <div class="input-group">
-          <label for="buffer-time"
-            >Trailer Duration <span class="unit-label">(minutes)</span></label
-          >
+          <label for="buffer-time">Trailer Duration</label>
           <select id="buffer-time">
             <!-- Options populated by JavaScript -->
           </select>
@@ -70,6 +68,13 @@
 
         <div id="error" class="error" style="display: none" role="alert">
           <p id="error-message"></p>
+        </div>
+
+        <div id="match-picker" class="input-group match-picker" hidden>
+          <label for="match-select">Wrong movie? Choose another</label>
+          <select id="match-select">
+            <!-- Options populated by JavaScript -->
+          </select>
         </div>
       </main>
 
