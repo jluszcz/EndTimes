@@ -95,6 +95,9 @@ describe('switching between matches', () => {
     await search('avatar 4');
 
     expect(isShown('error')).toBe(true);
+    expect(el('error-message').textContent).toBe(
+      'Runtime information not available for Avatar 4 (2099)',
+    );
     expect(isShown('results')).toBe(false);
     expect(el('match-picker').hidden).toBe(false);
 
@@ -220,6 +223,30 @@ describe('telling apart matches with the same title and year', () => {
     choose(2);
     await vi.waitFor(() => expect(detail()).toBe(''));
     expect(isShown('results')).toBe(true);
+  });
+
+  it('says which of them has no runtime', async () => {
+    results = [
+      { ...RESULTS[0], id: 3, overview: '<b>A marine</b> on an alien moon.' },
+      { ...RESULTS[1], release_date: '2009-04-30', overview: 'Another film.' },
+      { id: 5, title: 'Avatar Spirits' },
+    ];
+    const message = () => el('error-message').textContent;
+    open();
+    await search('avatar');
+    expect(message()).toBe(
+      'Runtime information not available for Avatar (2009) – <b>A marine</b> on an alien moon.',
+    );
+    expect(el('error-message').children).toHaveLength(0);
+
+    choose(2);
+    await vi.waitFor(() =>
+      expect(message()).toBe('Runtime information not available for Avatar Spirits (Unknown year)'),
+    );
+
+    choose(1);
+    await vi.waitFor(() => expect(isShown('results')).toBe(true));
+    expect(isShown('error')).toBe(false);
   });
 
   it('shows markup in a plot as text', async () => {

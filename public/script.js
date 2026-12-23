@@ -339,7 +339,8 @@ export class MovieEndTimeCalculator {
     const runtime = movie.runtime;
 
     if (!runtime) {
-      throw new Error('Runtime information not available for this movie');
+      const label = labelMatches(this.matches)[this.matches.indexOf(this.selectedMovie)];
+      throw new Error(`Runtime information not available for ${label}`);
     }
 
     const { estStartDate, estEndDate } = calculateTimes(startTime, bufferMinutes, runtime);
