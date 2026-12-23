@@ -85,21 +85,35 @@ function fullReleaseDate(movie) {
   });
 }
 
-// One label per match, in order: title and year, plus further details only where
-// labels would otherwise be identical. The plot comes before the date because
-// namesakes cashing in on a big release come out within days of it.
-export function labelMatches(movies) {
-  const details = [plotExcerpt, fullReleaseDate, (movie) => `TMDB ${movie.id}`];
+function matchLabel(movie, detail) {
+  const name = `${movie.title} ${formatYear(movie)}`;
+  return detail ? `${name} – ${detail}` : name;
+}
 
-  return details.reduce(
-    (labels, detailOf) =>
-      labels.map((label, i) => {
-        const isUnique = labels.indexOf(label) === labels.lastIndexOf(label);
-        const detail = isUnique ? '' : detailOf(movies[i]);
-        return detail ? `${label} – ${detail}` : label;
-      }),
-    movies.map((movie) => `${movie.title} ${formatYear(movie)}`),
+// What tells each match apart from others with the same title and year, in order;
+// empty for a match with no such namesakes. The plot comes before the date because
+// namesakes cashing in on a big release come out within days of it.
+export function matchDetails(movies) {
+  const sources = [plotExcerpt, fullReleaseDate, (movie) => `TMDB ${movie.id}`];
+  const isShared = (label, _, labels) => labels.indexOf(label) !== labels.lastIndexOf(label);
+  const hasNamesake = movies.map((movie) => matchLabel(movie)).map(isShared);
+
+  return sources.reduce(
+    (details, detailFrom) => {
+      const isAmbiguous = movies.map((movie, i) => matchLabel(movie, details[i])).map(isShared);
+      return details.map((detail, i) =>
+        isAmbiguous[i] || (hasNamesake[i] && !detail)
+          ? [detail, detailFrom(movies[i])].filter(Boolean).join(' – ')
+          : detail,
+      );
+    },
+    movies.map(() => ''),
   );
+}
+
+export function labelMatches(movies) {
+  const details = matchDetails(movies);
+  return movies.map((movie, i) => matchLabel(movie, details[i]));
 }
 
 export class MovieEndTimeCalculator {
@@ -343,7 +357,9 @@ export class MovieEndTimeCalculator {
     metaSpan.textContent = formatMovieMeta(movie, runtime);
     movieNameEl.appendChild(document.createTextNode(' '));
     movieNameEl.appendChild(metaSpan);
-    document.getElementById('movie-details').textContent = '';
+    document.getElementById('movie-details').textContent = matchDetails(this.matches)[
+      this.matches.indexOf(this.selectedMovie)
+    ];
 
     document.getElementById('est-start-time').textContent = formatTime(estStartTime);
     document.getElementById('est-end-time').textContent = formatTime(estEndTime);

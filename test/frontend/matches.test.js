@@ -7,7 +7,7 @@ const RESULTS = [
   { id: 2, title: 'Avatar', release_date: '2011-04-30', popularity: 1 },
   { id: 3, title: 'Avatar 4', release_date: '2099-12-19', popularity: 3 },
 ];
-const RUNTIMES = { 1: 162, 2: 93, 3: 0 };
+const RUNTIMES = { 1: 162, 2: 93, 3: 0, 4: 60 };
 
 const el = (id) => document.getElementById(id);
 const params = () => new URLSearchParams(window.location.search);
@@ -43,7 +43,7 @@ beforeEach(() => {
     if (url.startsWith('/api/search')) return Response.json({ results });
     const id = Number(url.split('/').pop());
     await delays[id];
-    const movie = RESULTS.find((result) => result.id === id);
+    const movie = results.find((result) => result.id === id);
     return Response.json({ ...movie, runtime: RUNTIMES[id] });
   });
 });
@@ -190,6 +190,36 @@ describe('telling apart matches with the same title and year', () => {
       'Hamlet (Unknown year) – TMDB 1',
       'Hamlet (Unknown year) – TMDB 2',
     ]);
+  });
+
+  it('adds the release date to a match without a plot, even if the others have one', () => {
+    const [withPlot, withoutPlot] = labelMatches([
+      film(1, { overview: 'A prince broods.' }),
+      film(2, { release_date: '1964-09-23' }),
+    ]);
+
+    expect(withPlot).toBe('Hamlet (1964) – A prince broods.');
+    expect(withoutPlot).toMatch(/^Hamlet \(1964\) – .*1964/);
+  });
+
+  it('shows in the result which of them was chosen, and nothing for other films', async () => {
+    results = [
+      { ...RESULTS[0], overview: 'A marine on an alien moon.' },
+      { ...RESULTS[1], release_date: '2009-04-30', overview: '<b>Another</b> film.' },
+      { ...RESULTS[1], id: 4, title: 'Avatar Spirits', overview: 'A documentary.' },
+    ];
+    const detail = () => el('movie-details').textContent;
+    open();
+    await search('avatar');
+    expect(detail()).toBe('A marine on an alien moon.');
+
+    choose(1);
+    await vi.waitFor(() => expect(detail()).toBe('<b>Another</b> film.'));
+    expect(el('movie-details').children).toHaveLength(0);
+
+    choose(2);
+    await vi.waitFor(() => expect(detail()).toBe(''));
+    expect(isShown('results')).toBe(true);
   });
 
   it('shows markup in a plot as text', async () => {
