@@ -3,37 +3,32 @@ export const VALID_BUFFER_VALUES = ['0', '5', '10', '15', '20', '25', '30'];
 export const DEFAULT_START_TIME = '12:00';
 export const TIME_REGEX = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
 
-// Picks the search result whose release year is closest to the current year,
-// preferring newer movies on ties. Falls back to the first result when no
-// result has a release date.
+// A film this close to release counts as out: previews run ahead of the date,
+// and TMDB's date is not necessarily the local one.
+const RELEASE_GRACE_DAYS = 7;
+
+// Orders search results by how likely each is to be the film the user is seeing;
+// the first is the default pick.
 //
-// Results whose title matches the query exactly win outright: TMDB orders by
-// relevance, and sorting the whole list by year distance discards that — a
-// same-year documentary or short would otherwise outrank the film the user
-// actually typed.
-export function pickBestMatch(results, currentYear, query) {
-  const normalized = (query ?? '').trim().toLowerCase();
-  const exactMatches = normalized
-    ? results.filter((movie) => (movie.title ?? '').trim().toLowerCase() === normalized)
-    : [];
-  const candidates = exactMatches.length > 0 ? exactMatches : results;
+// Released films beat upcoming ones, which usually have no runtime yet, and
+// popularity settles the rest: it favours both the well-known film among
+// same-titled ones and whatever is in cinemas now. The best exact title match
+// then moves to the front, so a sequel or documentary in the news never outranks
+// the film actually typed. Only that one moves: obscure namesakes would otherwise
+// bury the sequel in the list of alternatives.
+export function rankMatches(results, query, today = new Date()) {
+  const normalize = (title) => (title ?? '').trim().toLowerCase();
+  const releasedBy = new Date(today.getTime() + RELEASE_GRACE_DAYS * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const isReleased = (movie) => Boolean(movie.release_date) && movie.release_date <= releasedBy;
 
-  const datedMovies = candidates
-    .filter((movie) => movie.release_date)
-    .map((movie) => ({
-      ...movie,
-      releaseYear: parseInt(movie.release_date.split('-')[0]),
-    }))
-    .sort((a, b) => {
-      const aDiff = Math.abs(currentYear - a.releaseYear);
-      const bDiff = Math.abs(currentYear - b.releaseYear);
-      if (aDiff !== bDiff) {
-        return aDiff - bDiff;
-      }
-      return b.releaseYear - a.releaseYear;
-    });
+  const ranked = [...results].sort(
+    (a, b) => isReleased(b) - isReleased(a) || (b.popularity ?? 0) - (a.popularity ?? 0),
+  );
+  const exact = ranked.find((movie) => normalize(movie.title) === normalize(query));
 
-  return datedMovies[0] || candidates[0];
+  return exact ? [exact, ...ranked.filter((movie) => movie !== exact)] : ranked;
 }
 
 export function calculateTimes(startTime, bufferMinutes, runtime) {
@@ -55,9 +50,12 @@ export function formatTime(date) {
   });
 }
 
+export function formatYear(movie) {
+  return `(${movie.release_date ? movie.release_date.split('-')[0] : 'Unknown year'})`;
+}
+
 export function formatMovieMeta(movie, runtime) {
-  const year = movie.release_date ? movie.release_date.split('-')[0] : 'Unknown year';
-  return `(${year}) • ${runtime} min`;
+  return `${formatYear(movie)} • ${runtime} min`;
 }
 
 export class MovieEndTimeCalculator {
@@ -71,6 +69,8 @@ export class MovieEndTimeCalculator {
     this.resultsDiv = document.getElementById('results');
     this.loadingDiv = document.getElementById('loading');
     this.errorDiv = document.getElementById('error');
+    this.matchPicker = document.getElementById('match-picker');
+    this.matchSelect = document.getElementById('match-select');
 
     this.populateBufferOptions();
     this.init();
@@ -100,6 +100,8 @@ export class MovieEndTimeCalculator {
         }
       });
     });
+
+    this.matchSelect.addEventListener('change', () => this.handleMatchChange());
 
     this.setDefaultTime();
     this.loadFromUrlParams();
@@ -141,14 +143,26 @@ export class MovieEndTimeCalculator {
     }
   }
 
-  updateUrlParams(movieTitle, startTime, bufferMinutes) {
+  updateUrlParams(movieTitle, startTime, bufferMinutes, chosenId) {
     const url = new URL(window.location);
     url.searchParams.set('movie', movieTitle);
     url.searchParams.set('time', startTime);
     url.searchParams.set('buffer', bufferMinutes.toString());
+    if (chosenId) {
+      url.searchParams.set('id', chosenId);
+    } else {
+      url.searchParams.delete('id');
+    }
     url.searchParams.delete('auto');
 
     window.history.replaceState({}, '', url);
+  }
+
+  // The match picked for this title earlier, whether on this page or by whoever
+  // shared the link. An id belonging to a different title doesn't carry over.
+  chosenIdFor(movieTitle) {
+    const urlParams = new URLSearchParams(window.location.search);
+    return urlParams.get('movie') === movieTitle ? urlParams.get('id') : null;
   }
 
   async handleCalculate() {
@@ -157,16 +171,17 @@ export class MovieEndTimeCalculator {
     // responses can land out of order.
     if (this.calculateBtn.disabled) return;
 
+    this.selectedMovie = null;
+    this.matchPicker.hidden = true;
+
     const movieTitle = this.movieTitleInput.value.trim();
-    const startTime = this.startTimeInput.value;
-    const bufferMinutes = parseInt(this.bufferTimeSelect.value);
 
     if (!movieTitle) {
       this.showError('Please enter a movie title');
       return;
     }
 
-    if (!startTime) {
+    if (!this.startTimeInput.value) {
       this.showError('Please select a start time');
       return;
     }
@@ -174,17 +189,60 @@ export class MovieEndTimeCalculator {
     this.showLoading();
 
     try {
-      const movie = await this.searchMovie(movieTitle);
-      // Only make the URL shareable once the title resolves to a real movie
-      this.updateUrlParams(movieTitle, startTime, bufferMinutes);
+      this.matches = await this.searchMovies(movieTitle);
+      this.searchedTitle = movieTitle;
+    } catch (error) {
+      this.showError(error.message || 'Failed to find movie information');
+      return;
+    }
+
+    const chosenId = this.chosenIdFor(movieTitle);
+    const movie = this.matches.find(({ id }) => String(id) === chosenId) ?? this.matches[0];
+    this.renderMatches(movie);
+    await this.showMovie(movie);
+  }
+
+  async handleMatchChange() {
+    // The old times stay up, dimmed, so the picker being used doesn't move
+    this.resultsDiv.setAttribute('aria-busy', 'true');
+    await this.showMovie(this.matches[this.matchSelect.selectedIndex]);
+  }
+
+  renderMatches(selected) {
+    this.matchSelect.replaceChildren(
+      ...this.matches.map((movie) => {
+        const option = document.createElement('option');
+        option.textContent = `${movie.title} ${formatYear(movie)}`;
+        return option;
+      }),
+    );
+    this.matchSelect.selectedIndex = this.matches.indexOf(selected);
+    this.matchPicker.hidden = this.matches.length < 2;
+  }
+
+  async showMovie(movie) {
+    const startTime = this.startTimeInput.value;
+    const bufferMinutes = parseInt(this.bufferTimeSelect.value);
+    this.selectedMovie = movie;
+
+    // Only make the URL shareable once the title resolves to a real movie
+    const chosenId = movie === this.matches[0] ? null : movie.id;
+    this.updateUrlParams(this.searchedTitle, startTime, bufferMinutes, chosenId);
+
+    // A newer pick or search supersedes this one while its details load
+    const superseded = () => this.selectedMovie !== movie;
+    try {
+      if (!startTime) throw new Error('Please select a start time');
       const movieDetails = await this.getMovieDetails(movie.id);
+      if (superseded()) return;
       this.calculateAndDisplayTimes(movieDetails, startTime, bufferMinutes);
     } catch (error) {
+      if (superseded()) return;
       this.showError(error.message || 'Failed to find movie information');
     }
   }
 
-  async searchMovie(title) {
+  async searchMovies(title) {
     const searchUrl = `${this.baseUrl}/search?query=${encodeURIComponent(title)}`;
     const response = await fetch(searchUrl);
 
@@ -199,7 +257,7 @@ export class MovieEndTimeCalculator {
       throw new Error('No movies found with that title');
     }
 
-    return pickBestMatch(data.results, new Date().getFullYear(), title);
+    return rankMatches(data.results, title);
   }
 
   async getMovieDetails(movieId) {
@@ -255,6 +313,7 @@ export class MovieEndTimeCalculator {
 
   hideLoading() {
     this.loadingDiv.style.display = 'none';
+    this.resultsDiv.removeAttribute('aria-busy');
     this.calculateBtn.disabled = false;
   }
 

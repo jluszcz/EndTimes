@@ -41,5 +41,10 @@ starts the app.
 - **Storage access is always guarded.** `localStorage` throws `SecurityError` outright in Safari private mode and
   wherever site data is blocked — read _and_ write. The bootstrap constructs the calculator _before_ `initTheme()`,
   so a theme failure can never leave the page inert. Don't reorder those two.
-- **Search ranking**: an exact title match wins outright, and only then does the year heuristic break ties. TMDB
-  orders by relevance, and sorting everything by year distance discards that.
+- **Search ranking**: an exact title match wins outright, so a sequel or documentary in the news can't outrank the
+  film typed. Among same-titled films, and for everything else, released beats upcoming, then popularity decides.
+  Release year is no guide: obscure films share titles with famous ones. Films due within a week count as released,
+  because cinemas run previews.
+- **Switching matches**: the `id` URL parameter is present only when the user picked something other than the default,
+  and applies only while the title matches `movie`. That is also what keeps the pick when "Go" is pressed again
+  with a new time.

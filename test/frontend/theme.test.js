@@ -11,6 +11,7 @@ function renderShell() {
     <input id="start-time" />
     <select id="buffer-time"><option value="15">15</option></select>
     <button id="calculate-btn"></button>
+    <div id="match-picker"><select id="match-select"></select></div>
     <div id="loading" class="hidden"></div>
     <div id="error" class="hidden"></div>
     <div id="results" class="hidden">

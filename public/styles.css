@@ -186,6 +186,14 @@ header h1 a {
   border-left: 4px solid var(--results-accent);
 }
 
+.results[aria-busy='true'] {
+  opacity: 0.5;
+}
+
+.match-picker {
+  margin: 20px 0 0;
+}
+
 .movie-info h3 {
   color: var(--text);
   margin-bottom: 10px;
