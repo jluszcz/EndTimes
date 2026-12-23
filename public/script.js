@@ -116,6 +116,11 @@ export function labelMatches(movies) {
   return movies.map((movie, i) => matchLabel(movie, details[i]));
 }
 
+// Scrolls only when the element isn't already fully visible
+function scrollToShow(element) {
+  element.scrollIntoView({ block: 'nearest' });
+}
+
 export class MovieEndTimeCalculator {
   constructor() {
     this.baseUrl = '/api';
@@ -368,8 +373,7 @@ export class MovieEndTimeCalculator {
     this.hideLoading();
     this.hideError();
     this.resultsDiv.style.display = 'block';
-    // Scrolls only when the card isn't already fully visible
-    this.resultsDiv.scrollIntoView({ block: 'nearest' });
+    scrollToShow(this.resultsDiv);
   }
 
   showLoading() {
@@ -390,6 +394,9 @@ export class MovieEndTimeCalculator {
     this.errorDiv.style.display = 'block';
     this.resultsDiv.style.display = 'none';
     this.hideLoading();
+    // The error goes last so that it wins if a small screen can't fit both
+    if (!this.matchPicker.hidden) scrollToShow(this.matchPicker);
+    scrollToShow(this.errorDiv);
   }
 
   hideError() {
