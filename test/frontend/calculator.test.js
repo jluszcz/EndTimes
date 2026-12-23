@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   VALID_BUFFER_VALUES,
-  DEFAULT_START_TIME,
   TIME_REGEX,
+  nextQuarterHour,
   rankMatches,
   calculateTimes,
   formatTime,
@@ -81,10 +81,21 @@ describe('Frontend Logic Tests', () => {
       expect(TIME_REGEX.test('abc')).toBe(false);
       expect(TIME_REGEX.test('')).toBe(false);
     });
+  });
 
-    it('should have a valid default start time', () => {
-      expect(DEFAULT_START_TIME).toBe('12:00');
-      expect(TIME_REGEX.test(DEFAULT_START_TIME)).toBe(true);
+  describe('nextQuarterHour', () => {
+    it.each([
+      ['19:01', '19:15'],
+      ['19:15', '19:15'],
+      ['19:46', '20:00'],
+      ['08:50', '09:00'],
+      ['23:46', '00:00'],
+      ['00:00', '00:00'],
+    ])('should turn %s into %s', (now, expected) => {
+      const time = nextQuarterHour(new Date(`2026-12-23T${now}:30`));
+
+      expect(time).toBe(expected);
+      expect(TIME_REGEX.test(time)).toBe(true);
     });
   });
 

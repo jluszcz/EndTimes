@@ -112,7 +112,7 @@ After deployment, visit your Workers URL. Cloudflare Access will prompt you to l
 
 1. **Authentication**: Visit your app URL - Cloudflare Access will prompt for login
 2. **Movie Search**: Enter a movie title in the search field
-3. **Set Time**: Choose your desired start time using the time picker
+3. **Set Time**: Choose your desired start time using the time picker (defaults to the next quarter hour)
 4. **Configure Duration**: Select trailer duration from the dropdown (defaults to 20 minutes)
 5. **Calculate**: Click "Go" to search and calculate times
 6. **View Results**: See the estimated start time and end time for the movie
