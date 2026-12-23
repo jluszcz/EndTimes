@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { MovieEndTimeCalculator } from '../../public/script.js';
+import { MovieEndTimeCalculator, labelMatches } from '../../public/script.js';
 import indexHtml from '../../public/index.html?raw';
 
 const RESULTS = [
@@ -144,5 +144,61 @@ describe('switching between matches', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(shownTitle()).toBe('Avatar (2009) • 162 min');
+  });
+});
+
+describe('telling apart matches with the same title and year', () => {
+  const film = (id, fields) => ({ id, title: 'Hamlet', release_date: '1964-06-24', ...fields });
+
+  it('adds the opening of the plot, only to the entries that need it', () => {
+    expect(
+      labelMatches([
+        film(1, { overview: 'A prince seeks revenge.' }),
+        film(2, {
+          overview: 'A stage production filmed at the Lunt-Fontanne Theatre in New York City.',
+        }),
+        film(3, { release_date: '1996-12-25', overview: 'The full text, uncut.' }),
+      ]),
+    ).toEqual([
+      'Hamlet (1964) – A prince seeks revenge.',
+      'Hamlet (1964) – A stage production filmed at the Lunt-Fontanne…',
+      'Hamlet (1996)',
+    ]);
+  });
+
+  it('adds the release date when the plots are missing or open alike', () => {
+    const date = (iso) =>
+      new Date(iso).toLocaleDateString([], { dateStyle: 'medium', timeZone: 'UTC' });
+
+    expect(
+      labelMatches([
+        film(1, { overview: '' }),
+        film(2, { release_date: '1964-09-23' }),
+        film(3, { overview: 'A  prince\nbroods.' }),
+        film(4, { release_date: '1964-09-23', overview: 'A prince broods.' }),
+      ]),
+    ).toEqual([
+      `Hamlet (1964) – ${date('1964-06-24')}`,
+      `Hamlet (1964) – ${date('1964-09-23')}`,
+      `Hamlet (1964) – A prince broods. – ${date('1964-06-24')}`,
+      `Hamlet (1964) – A prince broods. – ${date('1964-09-23')}`,
+    ]);
+  });
+
+  it('falls back to the TMDB id when nothing else differs', () => {
+    expect(labelMatches([film(1, { release_date: '' }), film(2, { release_date: '' })])).toEqual([
+      'Hamlet (Unknown year) – TMDB 1',
+      'Hamlet (Unknown year) – TMDB 2',
+    ]);
+  });
+
+  it('shows markup in a plot as text', async () => {
+    const overview = '<img src=x> escapes';
+    results = [film(1, { overview }), film(2, { overview: 'A prince broods.' })];
+    open();
+    await search('hamlet');
+
+    expect(el('match-select').options[0].textContent).toBe(`Hamlet (1964) – ${overview}`);
+    expect(el('match-select').querySelector('img')).toBeNull();
   });
 });

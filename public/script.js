@@ -64,6 +64,44 @@ export function formatMovieMeta(movie, runtime) {
   return `${formatYear(movie)} • ${runtime} min`;
 }
 
+const PLOT_EXCERPT_LENGTH = 50;
+
+// The opening of the plot summary, cut between words.
+function plotExcerpt(movie) {
+  const plot = [...(movie.overview ?? '').trim().replace(/\s+/g, ' ')];
+  if (plot.length <= PLOT_EXCERPT_LENGTH) return plot.join('');
+
+  const cut = plot.slice(0, PLOT_EXCERPT_LENGTH + 1).lastIndexOf(' ');
+  const excerpt = plot.slice(0, cut > 0 ? cut : PLOT_EXCERPT_LENGTH).join('');
+  return `${excerpt.replace(/[.,;:]$/, '')}…`;
+}
+
+function fullReleaseDate(movie) {
+  if (!movie.release_date) return '';
+  // TMDB dates parse as midnight UTC, which is the day before in the Americas
+  return new Date(movie.release_date).toLocaleDateString([], {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  });
+}
+
+// One label per match, in order: title and year, plus further details only where
+// labels would otherwise be identical. The plot comes before the date because
+// namesakes cashing in on a big release come out within days of it.
+export function labelMatches(movies) {
+  const details = [plotExcerpt, fullReleaseDate, (movie) => `TMDB ${movie.id}`];
+
+  return details.reduce(
+    (labels, detailOf) =>
+      labels.map((label, i) => {
+        const isUnique = labels.indexOf(label) === labels.lastIndexOf(label);
+        const detail = isUnique ? '' : detailOf(movies[i]);
+        return detail ? `${label} – ${detail}` : label;
+      }),
+    movies.map((movie) => `${movie.title} ${formatYear(movie)}`),
+  );
+}
+
 export class MovieEndTimeCalculator {
   constructor() {
     this.baseUrl = '/api';
@@ -221,9 +259,9 @@ export class MovieEndTimeCalculator {
 
   renderMatches(selected) {
     this.matchSelect.replaceChildren(
-      ...this.matches.map((movie) => {
+      ...labelMatches(this.matches).map((label) => {
         const option = document.createElement('option');
-        option.textContent = `${movie.title} ${formatYear(movie)}`;
+        option.textContent = label;
         return option;
       }),
     );
